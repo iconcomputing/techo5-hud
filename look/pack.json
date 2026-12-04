@@ -1,0 +1,76 @@
+{
+  "place": "beside",
+  "phases": {
+    "failed": {
+      "frames": [
+        "failed"
+      ],
+      "fps": 1
+    },
+    "listening": {
+      "frames": [
+        "rings_00",
+        "rings_01",
+        "rings_02",
+        "rings_03",
+        "rings_04",
+        "rings_05",
+        "rings_06",
+        "rings_07",
+        "rings_08",
+        "rings_09",
+        "rings_10",
+        "rings_11"
+      ],
+      "fps": 6,
+      "loud": [
+        "hear_0",
+        "hear_1",
+        "hear_2",
+        "hear_3"
+      ]
+    },
+    "replying": {
+      "frames": [
+        "rings_00",
+        "rings_01",
+        "rings_02",
+        "rings_03",
+        "rings_04",
+        "rings_05",
+        "rings_06",
+        "rings_07",
+        "rings_08",
+        "rings_09",
+        "rings_10",
+        "rings_11"
+      ],
+      "fps": 6,
+      "loud": [
+        "talk_0",
+        "talk_1",
+        "talk_2",
+        "talk_3",
+        "talk_4",
+        "talk_5"
+      ]
+    },
+    "thinking": {
+      "frames": [
+        "think_00",
+        "think_01",
+        "think_02",
+        "think_03",
+        "think_04",
+        "think_05",
+        "think_06",
+        "think_07",
+        "think_08",
+        "think_09",
+        "think_10",
+        "think_11"
+      ],
+      "fps": 12
+    }
+  }
+}

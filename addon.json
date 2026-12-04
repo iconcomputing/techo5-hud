@@ -1,0 +1,10 @@
+{
+  "id": "techo5-hud",
+  "version": "0.1.0",
+  "command": ["techo5-hud"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 24,
+  "api": 1,
+  "capabilities": ["turn.style"]
+}
