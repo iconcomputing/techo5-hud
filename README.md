@@ -2,7 +2,8 @@
 
 A holographic HUD look for [TECHO5](https://github.com/HuskerMinion/techo5)'s voice screen: cyan rings
 that turn while the device listens, a scanning arc while Home Assistant thinks, and a glowing core that
-swells with the voice while it answers.
+swells with the voice while it answers. Under them, the phase's name (LISTENING, PROCESSING, RESPONSE)
+in spaced capitals over a fading line.
 
 | Listening | Thinking | Answering |
 | --- | --- | --- |
@@ -39,6 +40,7 @@ Needs Go 1.27 or later.
 go generate ./...   # draw the look into look/ (only after changing frames.go)
 go test ./...       # check every frame and the pack as a device does
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o techo5-hud-arm .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o techo5-hud-arm64 .
 go run . -preview preview   # animated GIFs of each phase in preview/
 ```
 
@@ -56,8 +58,8 @@ and the answering core are TECHO5's "loud" frames, drawn over them by how loud t
 ## Releases
 
 Pushing a tag `vX.Y.Z` that matches `addon.json`'s version runs the release workflow. It checks that
-the shipped look is the one the code draws, runs the tests, and builds the static `linux/arm` binary.
-It then publishes `techo5-hud-arm`, `addon.json` and `SHA256SUMS` with a build provenance attestation.
+the shipped look is the one the code draws, runs the tests, and builds the static `linux/arm` and `linux/arm64` binaries.
+It then publishes `techo5-hud-arm`, `techo5-hud-arm64`, `addon.json` and `SHA256SUMS` with a build provenance attestation.
 
 ## Licence
 

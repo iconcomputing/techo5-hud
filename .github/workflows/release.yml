@@ -1,7 +1,7 @@
 name: release
 
 # Push a tag such as v0.1.0 (the same version as addon.json) to build and publish a release with the
-# static arm binary, addon.json and SHA256SUMS, plus a build provenance attestation, as the TECHO5
+# static arm and arm64 binaries, addon.json and SHA256SUMS, plus a build provenance attestation, as the TECHO5
 # add-on catalog asks.
 on:
   push:
@@ -16,8 +16,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
@@ -36,27 +36,29 @@ jobs:
       - name: Run against TECHO5's fake device
         run: bash scripts/fake-device-check.sh
 
-      - name: Build for TECHO5 (linux/arm, ARMv7, static)
-        env: {CGO_ENABLED: "0", GOOS: linux, GOARCH: arm, GOARM: "7"}
+      - name: Build for TECHO5 (linux/arm ARMv7 and linux/arm64, static)
+        env: {CGO_ENABLED: "0", GOOS: linux}
         run: |
           mkdir dist
-          go build -trimpath -ldflags "-s -w" -o dist/techo5-hud-arm .
+          GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o dist/techo5-hud-arm .
+          GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/techo5-hud-arm64 .
           cp addon.json dist/addon.json
-          cd dist && sha256sum techo5-hud-arm addon.json > SHA256SUMS && cat SHA256SUMS
+          cd dist && sha256sum techo5-hud-arm techo5-hud-arm64 addon.json > SHA256SUMS && cat SHA256SUMS
 
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
             dist/techo5-hud-arm
+            dist/techo5-hud-arm64
             dist/addon.json
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/techo5-hud-arm dist/addon.json dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/techo5-hud-arm dist/techo5-hud-arm64 dist/addon.json dist/SHA256SUMS \
             --title "techo5-hud $GITHUB_REF_NAME" --notes-file - <<'EOF'
-          Static linux/arm (ARMv7) build for TECHO5, built and published by this repository's release workflow.
+          Static linux/arm (ARMv7) and linux/arm64 builds for TECHO5, built and published by this repository's release workflow.
           Check the files against SHA256SUMS; each also has a build provenance attestation
-          (`gh attestation verify techo5-hud-arm --repo OWNER/techo5-hud`).
+          (`gh attestation verify techo5-hud-arm64 --repo OWNER/techo5-hud`).
           EOF

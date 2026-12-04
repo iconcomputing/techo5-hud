@@ -1,6 +1,6 @@
 {
   "id": "techo5-hud",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "command": ["techo5-hud"],
   "ports": [],
   "root": false,

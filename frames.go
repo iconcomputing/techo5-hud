@@ -9,19 +9,28 @@ import (
 	"math"
 
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gomedium"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 )
 
 // The look follows the HUD mock-up: its rings, dash patterns, opacities and core are given below in the
-// mock-up's own units (a 480 by 480 box, centre 240), and drawn at sc of that, so that the Show 5,
-// which scales a "beside" frame to about 384 pixels, shows them close to the mock-up's size.
+// mock-up's own units (a 480 by 480 box, centre 240), and drawn at sc of that, centred on cx, cy: high
+// in the frame, so that the phase's heading (LISTENING, PROCESSING, RESPONSE) fits under them, in
+// spaced capitals over a fading line, as in the mock-up.
 //
 // Budget: 35 frames of 288x288 at four bytes a pixel is 11.6 MB, inside the device's 12 MB.
 const Size = 288
 
 const (
-	c  = Size / 2.0         // the centre
-	sc = (Size / 2) / 192.0 // mock-up units to pixels: the mock-up's outermost ring, 186, plus room
+	cx = Size / 2.0 // the rings' centre
+	cy = 124.0
+	sc = 0.63 // mock-up units to pixels: the outermost ring, 186 breathing to 192, just fits above cy
+
+	headBase = 264 // the heading's baseline, and its line under it
+	headLine = 276
 
 	ringFrames  = 12 // the rings' loop, for listening and replying: 2 seconds at 6 a second
 	ringFPS     = 6
@@ -104,15 +113,15 @@ func PNG(img *image.RGBA) []byte {
 func backdrop(img *image.RGBA) {
 	for y := range Size {
 		for x := range Size {
-			dx, dy := float64(x)+0.5-c, float64(y)+0.5-c
+			dx, dy := float64(x)+0.5-cx, float64(y)+0.5-cy
 			d := math.Hypot(dx, dy) / sc // mock-up units from the centre
 			if d > 192 {
 				continue
 			}
 			fade := 1 - d/192
 			a := 0.16 * fade * fade // the glow: #38e1ff22 at the centre
-			ux, uy := (float64(x)+0.5)/sc, (float64(y)+0.5)/sc
-			if gx, gy := math.Mod(ux+16, 32), math.Mod(uy+16, 32); gx < 0.9 || gy < 0.9 {
+			ux, uy := (float64(x)+0.5-cx)/sc, (float64(y)+0.5-cy)/sc
+			if gx, gy := math.Mod(ux+16+3200, 32), math.Mod(uy+16+3200, 32); gx < 0.9 || gy < 0.9 {
 				a += 0.11 * math.Min(1, fade*1.6) // the grid: 0.6 px lines at 18%
 			}
 			over(img, x, y, alpha(cyan, a))
@@ -155,6 +164,7 @@ func drawHearing(step int) *image.RGBA {
 		x := 240 - 75 + float64(i)*12
 		pill(img, x, 240-h/2, 6, h, cyan)
 	}
+	heading(img, "LISTENING", cyan, true)
 	return img
 }
 
@@ -174,6 +184,7 @@ func drawTalking(level float64) *image.RGBA {
 	ring(img, 96*s, 2, cyan)
 	disc(img, 58*s, alpha(cyan, 0.35))
 	disc(img, 22*s, white)
+	heading(img, "RESPONSE", cyan, false)
 	return img
 }
 
@@ -197,6 +208,7 @@ func drawThinking(t float64) *image.RGBA {
 		a := 0.2 + 0.8*(0.5-0.5*math.Cos(2*math.Pi*ph))
 		hexagon(img, 240+p[0], 240+p[1], 13, alpha(cyan, a))
 	}
+	heading(img, "PROCESSING", cyan, false)
 	return img
 }
 
@@ -205,7 +217,52 @@ func drawFailed() *image.RGBA {
 	img := drawRings(0.25, red)
 	disc(img, 92, alpha(red, 0.08))
 	ring(img, 92, 1, alpha(red, 0.9))
+	heading(img, "NO ANSWER", red, false)
 	return img
+}
+
+// ---- the heading ----------------------------------------------------------------------------
+
+var headFace = func() font.Face {
+	f, err := opentype.Parse(gomedium.TTF)
+	if err != nil {
+		panic(err)
+	}
+	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: 15, DPI: 72, Hinting: font.HintingFull})
+	if err != nil {
+		panic(err)
+	}
+	return face
+}()
+
+// heading writes the phase's name under the rings in spaced capitals, centred, with a line under it
+// that fades out at both ends, and (live) the mock-up's small dot before the word.
+func heading(img *image.RGBA, text string, col color.NRGBA, live bool) {
+	const spacing = 4.0
+	width := -spacing
+	for _, r := range text {
+		adv, _ := headFace.GlyphAdvance(r)
+		width += float64(adv)/64 + spacing
+	}
+	x := math.Round((Size - width) / 2)
+	if live {
+		x += 7
+		z := vector.NewRasterizer(Size, Size)
+		circlePath(z, x-12, headBase-5.5, 3.5)
+		fill(img, z, col)
+	}
+	d := font.Drawer{Dst: img, Src: image.NewUniform(alpha(col, 0.95)), Face: headFace}
+	for _, r := range text {
+		d.Dot = fixed.Point26_6{X: fixed.Int26_6(x * 64), Y: fixed.I(headBase)}
+		d.DrawString(string(r))
+		adv, _ := headFace.GlyphAdvance(r)
+		x += float64(adv)/64 + spacing
+	}
+	const half = 84
+	for i := -half; i < half; i++ {
+		u := (float64(i) + 0.5) / half
+		over(img, Size/2+i, headLine, alpha(col, 0.7*(1-u*u)*(1-u*u)))
+	}
 }
 
 // ---- drawing helpers, in mock-up units --------------------------------------------------------
@@ -234,12 +291,12 @@ func fill(img *image.RGBA, z *vector.Rasterizer, col color.NRGBA) {
 // pt is a point at radius r (mock-up units) and deg degrees, 0 at the top, clockwise.
 func pt(r, deg float64) (float32, float32) {
 	a := (deg - 90) * math.Pi / 180
-	return float32(c + r*sc*math.Cos(a)), float32(c + r*sc*math.Sin(a))
+	return float32(cx + r*sc*math.Cos(a)), float32(cy + r*sc*math.Sin(a))
 }
 
 // px is a mock-up point in pixels.
 func px(x, y float64) (float32, float32) {
-	return float32(c + (x-240)*sc), float32(c + (y-240)*sc)
+	return float32(cx + (x-240)*sc), float32(cy + (y-240)*sc)
 }
 
 // band fills the ring between r0 and r1 from a0 to a1 degrees.

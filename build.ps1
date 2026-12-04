@@ -1,4 +1,4 @@
-# Builds techo5-hud for TECHO5 (linux/arm, ARMv7, static), after drawing the look and running the tests.
+# Builds techo5-hud for TECHO5 (linux/arm ARMv7 and linux/arm64, static), after drawing the look and running the tests.
 # Uses the portable Go in ..\tools\go when there is no go on PATH.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -17,7 +17,9 @@ go test .
 New-Item -ItemType Directory -Force dist | Out-Null
 $env:CGO_ENABLED = '0'; $env:GOOS = 'linux'; $env:GOARCH = 'arm'; $env:GOARM = '7'
 go build -trimpath -ldflags '-s -w' -o dist/techo5-hud-arm .
-Remove-Item Env:GOOS, Env:GOARCH, Env:GOARM, Env:CGO_ENABLED
+$env:GOARCH = 'arm64'; Remove-Item Env:GOARM
+go build -trimpath -ldflags '-s -w' -o dist/techo5-hud-arm64 .
+Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 Copy-Item addon.json dist/addon.json
 Get-ChildItem dist | ForEach-Object {
     '{0}  {1:N0} bytes  sha256 {2}' -f $_.Name, $_.Length, (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
