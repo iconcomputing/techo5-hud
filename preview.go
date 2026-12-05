@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/gif"
+	"image/png"
 	"os"
 	"path/filepath"
 )
@@ -15,7 +17,7 @@ var previewBG = color.RGBA{0x06, 0x10, 0x18, 0xff}
 
 // WritePreview writes every frame as a PNG, and each phase as an animated GIF as the device plays it,
 // with the voice level swelling and falling for the phases that follow the voice.
-func WritePreview(dir string, l Look) error {
+func WritePreview(dir string, l Look, t Theme) error {
 	if err := os.MkdirAll(filepath.Join(dir, "frames"), 0o755); err != nil {
 		return err
 	}
@@ -28,7 +30,7 @@ func WritePreview(dir string, l Look) error {
 	}
 	voice := []int{0, 1, 2, 3, 3, 2, 1, 2, 3, 1, 0, 0} // a level for each step of a loop
 	for _, name := range []string{"listening", "thinking", "replying", "failed"} {
-		pal := palette(name == "failed")
+		pal := palette(t, name == "failed")
 		ph := l.Pack.Phase(name)
 		steps := max(len(ph.Frames), len(voice))
 		if len(ph.Loud) == 0 {
@@ -62,25 +64,47 @@ func WritePreview(dir string, l Look) error {
 	return nil
 }
 
-// palette runs from the navy through cyan to white, with a red run for the failed frame only, so the
-// glows keep their smooth falloff in a GIF.
-func palette(withRed bool) color.Palette {
+// palette runs from the navy through the theme's accent to its core, or to its fail colour for the
+// failed frame only, so the glows keep their smooth falloff in a GIF.
+func palette(t Theme, failed bool) color.Palette {
 	var p color.Palette
 	mix := func(a, b color.RGBA, n int) {
 		for i := range n {
-			t := float64(i) / float64(n-1)
+			k := float64(i) / float64(n-1)
 			p = append(p, color.RGBA{
-				uint8(float64(a.R) + (float64(b.R)-float64(a.R))*t),
-				uint8(float64(a.G) + (float64(b.G)-float64(a.G))*t),
-				uint8(float64(a.B) + (float64(b.B)-float64(a.B))*t), 0xff})
+				uint8(float64(a.R) + (float64(b.R)-float64(a.R))*k),
+				uint8(float64(a.G) + (float64(b.G)-float64(a.G))*k),
+				uint8(float64(a.B) + (float64(b.B)-float64(a.B))*k), 0xff})
 		}
 	}
-	cy := color.RGBA{0x38, 0xe1, 0xff, 0xff}
-	if withRed {
-		mix(previewBG, color.RGBA{0xff, 0x5c, 0x7a, 0xff}, 200)
+	rgb := func(c color.NRGBA) color.RGBA { return color.RGBA{c.R, c.G, c.B, 0xff} }
+	if failed {
+		mix(previewBG, rgb(t.Fail), 200)
 		return p
 	}
-	mix(previewBG, cy, 200)
-	mix(cy, color.RGBA{0xe8, 0xfb, 0xff, 0xff}, 56)
+	mix(previewBG, rgb(t.Accent), 200)
+	mix(rgb(t.Accent), rgb(t.Core), 56)
 	return p
+}
+
+// WriteColours writes one picture of the look in every colour, side by side, as the listening screen
+// shows it with a voice at middle loudness, from the frames the device is sent.
+func WriteColours(path string) error {
+	sheet := image.NewRGBA(image.Rect(0, 0, Size*len(Themes), Size))
+	draw.Draw(sheet, sheet.Bounds(), image.NewUniform(previewBG), image.Point{}, draw.Src)
+	for i, t := range Themes {
+		_, pngs, err := LookIn(t)
+		if err != nil {
+			return err
+		}
+		at := image.Pt(i*Size, 0)
+		for _, name := range []string{"rings_03", "hear_2"} {
+			img, err := png.Decode(bytes.NewReader(pngs[name]))
+			if err != nil {
+				return err
+			}
+			draw.Draw(sheet, image.Rectangle{at, at.Add(image.Pt(Size, Size))}, img, image.Point{}, draw.Over)
+		}
+	}
+	return os.WriteFile(path, PNG(sheet), 0o644)
 }

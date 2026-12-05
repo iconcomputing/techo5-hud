@@ -17,13 +17,26 @@ git -C "$work/techo5" checkout --quiet "$commit"
 go build -o "$work/techo5-hud" .
 rm -rf fake-device && mkdir fake-device
 
-# 35 frames at ten a second take about 4 seconds; give it 15, then stop the fake.
-(sleep 15; echo quit) | "$work/fake" -manifest addon.json -png fake-device/hud.png -size show5 -- "$work/techo5-hud" \
-  | tee fake-device/fake.log
+# The add-on's state folder, its home on a device.
+export HOME="$work/state" && mkdir -p "$HOME"
 
+# 35 frames at ten a second take about 4 seconds. Let it put the look in Cyan; then Home Assistant picks
+# Amber on the HUD colour select, and the setup page saves Purple as the Colour setting. After each, keep
+# the phases the fake drew in that colour; then stop the fake.
+keep() { mkdir -p "fake-device/$1" && cp fake-device/hud-turn-*.png "fake-device/$1/" 2>/dev/null || true; }
+(sleep 10; keep cyan
+ echo 'entity colour "Amber"'; sleep 10; keep amber
+ echo 'settings {"colour": "Purple"}'; sleep 10; keep purple
+ echo quit) | "$work/fake" -manifest addon.json -png fake-device/hud.png -size show5 -- "$work/techo5-hud"   | tee fake-device/fake.log
+
+for c in Cyan Amber Purple; do
+  grep -q "sets select.addon_techo5_hud_colour to $c" fake-device/fake.log     || { echo "FAIL: the HUD colour select never said $c"; exit 1; }
+done
+[ "$(grep -c "the turn look is set" fake-device/fake.log)" -ge 3 ]   || { echo "FAIL: the look was not put again for each colour"; exit 1; }
+grep -q '"colour":"Purple"' "$HOME/colour.json" || { echo "FAIL: the colour chosen was not kept"; exit 1; }
 grep -q "the turn look is set" fake-device/fake.log || { echo "FAIL: the fake device never took the look"; exit 1; }
 if grep -Eq "would draw Classic|could not be drawn|does not decode" fake-device/fake.log; then
   echo "FAIL: the fake device refused part of the look"; exit 1
 fi
 ls fake-device/hud-turn-*.png >/dev/null || { echo "FAIL: no phases drawn"; exit 1; }
-echo "OK: the look was accepted, and each phase is drawn in fake-device/"
+echo "OK: the look was accepted in each colour, and its phases are drawn in fake-device/"
