@@ -11,6 +11,25 @@ in spaced capitals over a fading line.
 
 The previews simulate a voice; on the device the bars and the core follow the real one.
 
+### Colours
+
+![Cyan, Green, Amber, Red, Purple and White](docs/colours.png)
+
+Cyan, Green, Amber, Red, Purple or White. Cyan is the default. Pick one with the **Colour** setting
+under HUD on the setup page's Add-ons card, or with the **HUD colour** select HUD adds to the device in
+Home Assistant (`select.<device>_addon_techo5_hud_colour`). Either changes it in a few seconds, and it
+stays after a restart. The select works in automations too, say red while the alarm is armed:
+
+```yaml
+action: select.select_option
+target:
+  entity_id: select.bedroom_echo_addon_techo5_hud_colour
+data:
+  option: Red
+```
+
+"No answer" is drawn in red, or in white on the Red look, so it always stands out.
+
 ## Using it
 
 Install **techo5-hud** from the **Add-ons** card on your TECHO5 device's setup page (**System** tab),
@@ -22,15 +41,23 @@ It runs on the Echo Show family and the Echo Spot. On a Dot there is no screen t
 
 ## What it does on the device
 
-It uses one capability of TECHO5's [add-on API](https://github.com/HuskerMinion/techo5/blob/main/docs/addon-api.md),
-`turn.style`. When it starts it connects to the device's add-on socket, puts its 35 frames (PNG,
-288 × 288, 11.6 MB of the 12 MB the device allows) and the pack naming them, then waits, reading and
-ignoring what the device sends. It connects again, with backoff, if the device restarts.
+It uses three capabilities of TECHO5's [add-on API](https://github.com/HuskerMinion/techo5/blob/main/docs/addon-api.md):
+`turn.style`, `settings` (the Colour setting) and `entities` (the HUD colour select). When it starts it
+connects to the device's add-on socket, reads the Colour setting, puts its 35 frames (PNG, 288 × 288,
+11.6 MB of the 12 MB the device allows) in that colour and the pack naming them, and sets the select.
+Then it waits for a new setting or a choice from Home Assistant, and puts the frames again in the new
+colour. It connects again, with backoff, if the device restarts.
 
 - **Hears and sees nothing.** `turn.style` never sees what is said; the device draws the turns itself.
 - **No network.** It opens no ports and connects to nothing but the device's own add-on socket.
-- **Writes nothing.** No files, no state folder use, no cache; it logs a line or two to stderr, which TECHO5 keeps in its log.
-- **Downloads nothing.** The frames are drawn when the program is built and shipped inside it.
+- **Writes almost nothing.** One file in its state folder, `colour.json` (about 40 bytes), written only
+  when the colour changes, so a choice made in Home Assistant survives a restart. It logs a line or two to
+  stderr, which TECHO5 keeps in its log.
+- **Downloads nothing.** The frames are drawn in Cyan when the program is built and shipped inside it.
+  Another colour is made from them on the device (`recolour.go`): every frame is drawn in only the
+  accent and the white of its core, so each pixel is moved to the same place between the new colour's
+  two. That takes a moment, where drawing again would take a minute on a Show, and a test checks it
+  matches drawing the frames in that colour to within 3 of 255.
 
 ## Building
 
@@ -42,6 +69,7 @@ go test ./...       # check every frame and the pack as a device does
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w" -o techo5-hud-arm .
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o techo5-hud-arm64 .
 go run . -preview preview   # animated GIFs of each phase in preview/
+go run . -preview preview -colour all   # each colour in its own folder, and colours.png
 ```
 
 On Windows, `build.ps1` does all of it.

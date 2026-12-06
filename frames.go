@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"sync"
 
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
 	"golang.org/x/image/font"
@@ -40,11 +41,9 @@ const (
 	talkSteps   = 6 // voice levels while replying
 )
 
-var (
-	cyan  = color.NRGBA{0x38, 0xe1, 0xff, 0xff}
-	white = color.NRGBA{0xe8, 0xfb, 0xff, 0xff}
-	red   = color.NRGBA{0xff, 0x5c, 0x7a, 0xff}
-)
+// The colours the frames are being drawn in (Build sets them from its Theme): accent for the rings,
+// the glow and the headings, core for the heart of the reply's core, fail for the failed frame.
+var accent, core, fail color.NRGBA
 
 // Frame is one named picture of the pack.
 type Frame struct {
@@ -58,12 +57,21 @@ type Look struct {
 	Pack   addonapi.TurnPack
 }
 
-// Build draws the whole look.
+// Build draws the whole look in Cyan, as the program ships it.
+func Build() Look { return BuildIn(Cyan) }
+
+// buildMu keeps two drawings from changing the colours under each other.
+var buildMu sync.Mutex
+
+// BuildIn draws the whole look in a theme's colours.
 //
 // Listening and replying share the turning rings (the time frames); what differs is drawn over them
-// by the voice's loudness: the core and voice bars while listening, the white core and its ripples
+// by the voice's loudness: the core and voice bars while listening, the core core and its ripples
 // while answering.
-func Build() Look {
+func BuildIn(t Theme) Look {
+	buildMu.Lock()
+	defer buildMu.Unlock()
+	accent, core, fail = t.Accent, t.Core, t.Fail
 	var l Look
 	add := func(name string, img *image.RGBA) string {
 		l.Frames = append(l.Frames, Frame{name, img})
@@ -71,7 +79,7 @@ func Build() Look {
 	}
 	var rings, think, hear, talk []string
 	for i := range ringFrames {
-		rings = append(rings, add(fmt.Sprintf("rings_%02d", i), drawRings(float64(i)/ringFrames, cyan)))
+		rings = append(rings, add(fmt.Sprintf("rings_%02d", i), drawRings(float64(i)/ringFrames, accent)))
 	}
 	for i := range thinkFrames {
 		think = append(think, add(fmt.Sprintf("think_%02d", i), drawThinking(float64(i)/thinkFrames)))
@@ -108,7 +116,7 @@ func PNG(img *image.RGBA) []byte {
 
 // ---- the pictures, in mock-up units ---------------------------------------------------------
 
-// backdrop is the mock-up's panel behind the rings: a soft cyan glow from the centre and a faint
+// backdrop is the mock-up's panel behind the rings: a soft accent glow from the centre and a faint
 // grid, both fading out before the frame's edge so no square shows on the Show's background.
 func backdrop(img *image.RGBA) {
 	for y := range Size {
@@ -124,7 +132,7 @@ func backdrop(img *image.RGBA) {
 			if gx, gy := math.Mod(ux+16+3200, 32), math.Mod(uy+16+3200, 32); gx < 0.9 || gy < 0.9 {
 				a += 0.11 * math.Min(1, fade*1.6) // the grid: 0.6 px lines at 18%
 			}
-			over(img, x, y, alpha(cyan, a))
+			over(img, x, y, alpha(accent, a))
 		}
 	}
 }
@@ -134,7 +142,7 @@ func backdrop(img *image.RGBA) {
 // Each turns by whole repeats of its pattern a loop, so the loop has no jump.
 func drawRings(t float64, col color.NRGBA) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, Size, Size))
-	if col == cyan {
+	if col == accent {
 		backdrop(img)
 	}
 	breathe := 0.5 - 0.5*math.Cos(2*math.Pi*t)
@@ -149,9 +157,9 @@ func drawRings(t float64, col color.NRGBA) *image.RGBA {
 func drawHearing(step int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, Size, Size))
 	level := float64(step) / (hearSteps - 1)
-	dashedPx(img, 116, 1.5, []float64{300, 60}, 0, 0, alpha(cyan, 0.9))
-	disc(img, 92, alpha(cyan, 0.06))
-	ring(img, 92, 1, alpha(cyan, 0.9))
+	dashedPx(img, 116, 1.5, []float64{300, 60}, 0, 0, alpha(accent, 0.9))
+	disc(img, 92, alpha(accent, 0.06))
+	ring(img, 92, 1, alpha(accent, 0.9))
 	heights := []float64{18, 34, 52, 70, 88, 104, 116, 104, 88, 70, 52, 34, 18}
 	// A little unevenness, the same at each level, so the bars read as a voice and not a shape.
 	jitter := []float64{0.9, 1.1, 0.85, 1.05, 0.95, 1.1, 1, 0.9, 1.08, 0.92, 1.1, 0.95, 1}
@@ -162,9 +170,9 @@ func drawHearing(step int) *image.RGBA {
 		}
 		h = math.Min(h*k, 116)
 		x := 240 - 75 + float64(i)*12
-		pill(img, x, 240-h/2, 6, h, cyan)
+		pill(img, x, 240-h/2, 6, h, accent)
 	}
-	heading(img, "LISTENING", cyan, true)
+	heading(img, "LISTENING", accent, true)
 	return img
 }
 
@@ -177,14 +185,14 @@ func drawTalking(level float64) *image.RGBA {
 			continue
 		}
 		r := 96 + (186-96)*at
-		ring(img, r, 2, alpha(cyan, 0.9*(1-at)+0.15*float64(1-k)))
+		ring(img, r, 2, alpha(accent, 0.9*(1-at)+0.15*float64(1-k)))
 	}
 	s := 0.92 + 0.14*level
-	disc(img, 96*s, alpha(cyan, 0.14))
-	ring(img, 96*s, 2, cyan)
-	disc(img, 58*s, alpha(cyan, 0.35))
-	disc(img, 22*s, white)
-	heading(img, "RESPONSE", cyan, false)
+	disc(img, 96*s, alpha(accent, 0.14))
+	ring(img, 96*s, 2, accent)
+	disc(img, 58*s, alpha(accent, 0.35))
+	disc(img, 22*s, core)
+	heading(img, "RESPONSE", accent, false)
 	return img
 }
 
@@ -194,30 +202,30 @@ func drawTalking(level float64) *image.RGBA {
 func drawThinking(t float64) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, Size, Size))
 	backdrop(img)
-	dashedPx(img, 186, 1, []float64{1, 5}, 11, t, alpha(cyan, 0.6))
+	dashedPx(img, 186, 1, []float64{1, 5}, 11, t, alpha(accent, 0.6))
 	head := 360 * t
-	arcCap(img, 164, 5, head-90, head, cyan)
-	dot(img, 164, head, 6, cyan)
-	dashedPx(img, 138, 3, []float64{60, 30}, -2, t, alpha(cyan, 0.6))
-	arcCap(img, 112, 2, -360*t-90, -360*t, alpha(cyan, 0.9))
-	disc(img, 92, alpha(cyan, 0.08))
-	ring(img, 92, 1, cyan)
+	arcCap(img, 164, 5, head-90, head, accent)
+	dot(img, 164, head, 6, accent)
+	dashedPx(img, 138, 3, []float64{60, 30}, -2, t, alpha(accent, 0.6))
+	arcCap(img, 112, 2, -360*t-90, -360*t, alpha(accent, 0.9))
+	disc(img, 92, alpha(accent, 0.08))
+	ring(img, 92, 1, accent)
 	centres := [][2]float64{{0, 0}, {0, -30}, {26, -15}, {26, 15}, {0, 30}, {-26, 15}, {-26, -15}}
 	for i, p := range centres {
 		ph := t - float64(i)*0.17/1.2
 		a := 0.2 + 0.8*(0.5-0.5*math.Cos(2*math.Pi*ph))
-		hexagon(img, 240+p[0], 240+p[1], 13, alpha(cyan, a))
+		hexagon(img, 240+p[0], 240+p[1], 13, alpha(accent, a))
 	}
-	heading(img, "PROCESSING", cyan, false)
+	heading(img, "PROCESSING", accent, false)
 	return img
 }
 
-// drawFailed is the rings at rest in red, with an empty core.
+// drawFailed is the rings at rest in the fail colour (red, or white on the Red theme), with an empty core.
 func drawFailed() *image.RGBA {
-	img := drawRings(0.25, red)
-	disc(img, 92, alpha(red, 0.08))
-	ring(img, 92, 1, alpha(red, 0.9))
-	heading(img, "NO ANSWER", red, false)
+	img := drawRings(0.25, fail)
+	disc(img, 92, alpha(fail, 0.08))
+	ring(img, 92, 1, alpha(fail, 0.9))
+	heading(img, "NO ANSWER", fail, false)
 	return img
 }
 

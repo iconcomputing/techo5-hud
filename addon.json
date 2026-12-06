@@ -1,10 +1,20 @@
 {
   "id": "techo5-hud",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "command": ["techo5-hud"],
   "ports": [],
   "root": false,
-  "memory_mb": 24,
+  "memory_mb": 32,
   "api": 1,
-  "capabilities": ["turn.style"]
+  "capabilities": ["turn.style", "settings", "entities"],
+  "settings": {
+    "fields": [
+      {"key": "colour", "label": "Colour", "type": "select",
+       "options": ["Cyan", "Green", "Amber", "Red", "Purple", "White"]}
+    ]
+  },
+  "entities": [
+    {"domain": "select", "id": "colour", "name": "HUD colour", "icon": "mdi:palette",
+     "options": ["Cyan", "Green", "Amber", "Red", "Purple", "White"]}
+  ]
 }

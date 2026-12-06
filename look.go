@@ -58,3 +58,23 @@ func Shipped() (addonapi.TurnPack, map[string][]byte, error) {
 	}
 	return pack, pngs, nil
 }
+
+// LookIn is the look in a theme's colours, as the device takes it: Cyan is the one shipped, and any
+// other is the shipped frames recoloured (Recolour), which takes a moment where drawing takes a minute.
+func LookIn(t Theme) (addonapi.TurnPack, map[string][]byte, error) {
+	pack, pngs, err := Shipped()
+	if err != nil || t.Name == Cyan.Name {
+		return pack, pngs, err
+	}
+	failed := map[string]bool{}
+	for _, n := range pack.Phase(addonapi.TurnFailed).Frames {
+		failed[n] = true
+	}
+	out := make(map[string][]byte, len(pngs))
+	for n, b := range pngs {
+		if out[n], err = Recolour(b, failed[n], t); err != nil {
+			return pack, nil, fmt.Errorf("frame %s: %w", n, err)
+		}
+	}
+	return pack, out, nil
+}
